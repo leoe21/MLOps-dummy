@@ -1,0 +1,9 @@
+# Orquestación sencilla: un solo servicio para el laboratorio.
+# Útil cuando no quiere recordar la línea larga de `docker run`.
+
+services:
+  bancodetodos:
+    build: .
+    image: bancodetodos-streamlit:lab
+    ports:
+      - "8501:8501"

@@ -1,0 +1,23 @@
+# Archivos y carpetas que NO deben enviarse al "contexto" de construcción.
+# Reduce tamaño, acelera `docker build` y evita copiar basura a la imagen.
+
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Desarrollo local: el contenedor no necesita el cuaderno para servir la app.
+notebooks/
+
+# Datos de entrenamiento: la inferencia usa solo `artifacts/`. Si en el futuro
+# quiere incluir datos en la imagen, quite esta línea.
+data/
+
+.git/
+.gitignore
+
+# Opcional: no copiar documentación al contenedor (no la usa Streamlit en runtime).
+# Si prefiere tener el README dentro de la imagen, borre la línea siguiente.
+*.md

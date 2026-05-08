@@ -1,6 +1,8 @@
-# Laboratorio MLOps — BancoDeTodos (versión local, sin Docker)
+# Laboratorio MLOps — BancoDeTodos (local + Docker)
 
 Proyecto **didáctico** para una especialización en analítica: recorre un flujo **miniatura** de MLOps, desde datos sintéticos y notebook hasta una **aplicación Streamlit** que expone un **score de riesgo** (probabilidad de incumplimiento + bandas).
+
+En la rama **`docker-streamlit`** se añade **Docker** para empaquetar y ejecutar la misma app en un contenedor (vea la sección [Empaquetado y ejecución con Docker](#empaquetado-y-ejecución-con-docker)). En la rama **`main`** puede trabajar solo con Python y `venv`, sin contenedores.
 
 > **Aviso:** los datos son **100 % sintéticos**. No es un producto financiero ni constituye asesoría. El nombre **BancoDeTodos** es ficticio.
 
@@ -11,6 +13,7 @@ Proyecto **didáctico** para una especialización en analítica: recorre un fluj
 3. **Entrenar de forma reproducible** con un script (`src/entrenar.py`) que guarda **artefactos**.
 4. **Separar entrenamiento de inferencia**: la app solo **carga** el modelo guardado (como en un entorno de producción simplificado).
 5. **Definir reglas de negocio** (bandas de riesgo) aparte del algoritmo (`artifacts/umbrales_riesgo.json`).
+6. **(Rama docker-streamlit)** Empaquetar la app con **Docker** y entender imagen vs contenedor vs `Dockerfile`.
 
 ## Estructura del repositorio
 
@@ -24,6 +27,10 @@ Proyecto **didáctico** para una especialización en analítica: recorre un fluj
 | `src/prediccion.py` | Funciones para cargar el modelo y predecir. |
 | `app/streamlit_app.py` | Interfaz web **BancoDeTodos**. |
 | `artifacts/` | Modelo entrenado (`modelo_pipeline.joblib`), umbrales y lista de variables. |
+| `Dockerfile` | Receta para construir la **imagen** con la app y dependencias (rama `docker-streamlit`). |
+| `docker-compose.yml` | Atajo para `build` + `run` con un solo comando. |
+| `requirements-docker.txt` | Dependencias mínimas para la imagen (sin Jupyter). |
+| `.dockerignore` | Archivos que **no** se envían al contexto de construcción (más rápido y limpio). |
 
 Los artefactos **vienen incluidos** para que pueda ejecutar la app sin entrenar primero. Si cambia datos o código de entrenamiento, debe **volver a entrenar** para actualizarlos.
 
@@ -32,8 +39,9 @@ Los artefactos **vienen incluidos** para que pueda ejecutar la app sin entrenar 
 - **Python 3.10 o superior** (recomendado 3.11).
 - **pip** (gestor de paquetes).
 - Navegador web (Chrome, Edge, Firefox, etc.).
+- **(Opcional, rama docker-streamlit)** [Docker Desktop](https://www.docker.com/products/docker-desktop/) o motor Docker compatible, y conocimiento básico de terminal.
 
-No se requiere Docker en esta versión del laboratorio.
+Si no usa Docker, puede seguir todo el laboratorio con solo Python y `venv` (rama `main` o ignorando los archivos `Docker*`).
 
 ## Instalación paso a paso (Windows / macOS / Linux)
 
@@ -186,6 +194,8 @@ streamlit run app/streamlit_app.py
 
 **Qué debe entender:** en producción real habría autenticación, monitoreo, escalado, etc. Aquí solo ilustramos el **último eslabón**: servir predicciones a partir de artefactos versionados.
 
+**Extensión (rama `docker-streamlit`):** la misma interfaz puede ejecutarse **dentro de un contenedor** para practicar empaquetado. Siga la sección **Empaquetado y ejecución con Docker** al final de este documento.
+
 ### Paso 7 — Tabla resumen (léala antes del examen o la defensa)
 
 | Orden | Archivo o carpeta | Etapa MLOps |
@@ -197,11 +207,13 @@ streamlit run app/streamlit_app.py
 | 4 | `src/entrenar.py` → `artifacts/` | Entrenamiento reproducible |
 | 5 | `src/prediccion.py` | Lógica de inferencia |
 | 6 | `app/streamlit_app.py` | Interfaz / despliegue local |
+| 7 | `Dockerfile` + `docker-compose.yml` | Empaquetado y despliegue en contenedor (opcional) |
 
 ### Actividades que le sugiero probar
 
 1. **Cambiar negocio sin reentrenar:** edite `artifacts/umbrales_riesgo.json`, guarde, recargue la app en el navegador y observe cómo cambia la **banda** con la misma probabilidad del modelo.
 2. **Coherencia notebook → script:** si en el cuaderno el bosque aleatorio le gusta más, intente (como debería) modificar `src/entrenar.py` para guardar ese modelo, vuelva a entrenar y compare en Streamlit.
+3. **Misma app, otro envoltorio:** si está en la rama `docker-streamlit`, construya la imagen y ejecute el contenedor (sección [Empaquetado y ejecución con Docker](#empaquetado-y-ejecución-con-docker)). Compare con `streamlit run`: la lógica de negocio es la misma; cambia **cómo** se empaqueta el proceso.
 
 ---
 
@@ -232,9 +244,100 @@ El modelo entrega una **probabilidad** entre 0 y 1. Las **bandas** se definen en
 
 Puede editar ese archivo para enseñar que **negocio** y **modelo** son decisiones distintas (siempre coordinando con buenas prácticas de riesgo en la vida real).
 
-## Próxima fase (fuera de este README)
+## Empaquetado y ejecución con Docker
 
-En una segunda entrega del curso se puede añadir **Docker** para empaquetar la misma app. Streamlit y Docker son compatibles; solo se agrega un `Dockerfile` y comandos de construcción/ejecución.
+Esta sección corresponde a la rama **`docker-streamlit`**. Si usted clonó el repositorio y está en otra rama, ejecute:
+
+```bash
+git checkout docker-streamlit
+```
+
+### Qué es Docker (intuición para el curso)
+
+**Docker** permite empaquetar una aplicación con **todo lo que necesita para ejecutarse** (en nuestro caso: un intérprete Python, librerías y archivos del proyecto) en una unidad llamada **imagen**. Cuando usted **corre** esa imagen, obtiene un **contenedor**: un proceso aislado que comparte el kernel del sistema operativo host pero tiene su propio sistema de archivos y red **acotados**.
+
+En MLOps, los contenedores ayudan a que **en su laptop y en el servidor** corra “lo mismo”: mismas versiones, mismos archivos, menos sorpresas del tipo “en mi máquina sí funcionaba”.
+
+### Tres palabras que no debe confundir
+
+| Término | Qué es en este laboratorio |
+|---------|----------------------------|
+| **Dockerfile** | Archivo de texto con instrucciones para **construir** la imagen (pasos tipo “instala Python, copia código, define comando de arranque”). |
+| **Imagen** | Resultado de `docker build`: una “foto” instalable de la app y dependencias. |
+| **Contenedor** | Una **instancia en ejecución** de una imagen: vive mientras el proceso principal (aquí, Streamlit) siga arriba. |
+
+### Qué hace **nuestro** `Dockerfile` (resumen)
+
+1. Parte de `python:3.11-slim` (imagen base oficial, liviana).
+2. Instala dependencias desde `requirements-docker.txt` (sin Jupyter: la imagen solo **sirve** la app).
+3. Copia `app/`, `src/` y `artifacts/` al interior del contenedor.  
+   **Importante:** el modelo que ve la app es el que estaba en `artifacts/` **en el momento del build**. Si entrena de nuevo en su PC, debe **reconstruir** la imagen para que el contenedor lleve el modelo nuevo.
+4. Arranca Streamlit escuchando en `0.0.0.0:8501`, necesario para que el puerto sea accesible desde fuera del contenedor (su navegador en `localhost`).
+
+Abra el `Dockerfile` en el editor: los comentarios línea por línea repiten esta idea con más detalle.
+
+### Requisitos
+
+- Docker Desktop (Windows/macOS) o motor Docker en Linux, en funcionamiento.
+- Estar en la carpeta raíz del proyecto (donde está el `Dockerfile`).
+
+### Opción A — Comandos `docker` directos
+
+**1. Construir la imagen** (el punto final `.` significa “contexto = carpeta actual”):
+
+```bash
+docker build -t bancodetodos-streamlit:lab .
+```
+
+- `-t bancodetodos-streamlit:lab` asigna **nombre:etiqueta** a la imagen (puede cambiarlos; es solo un alias humano).
+
+**2. Ejecutar un contenedor** a partir de esa imagen:
+
+```bash
+docker run --rm -p 8501:8501 bancodetodos-streamlit:lab
+```
+
+- `-p 8501:8501` **mapea** el puerto 8501 del contenedor al 8501 de su máquina: por eso el navegador abre `http://localhost:8501`.
+- `--rm` borra el contenedor al detenerlo (práctico en laboratorio).
+
+Para detener: `Ctrl+C` en la terminal.
+
+### Opción B — Docker Compose (un atajo)
+
+El archivo `docker-compose.yml` describe el mismo servicio en formato declarativo.
+
+Desde la raíz del proyecto:
+
+```bash
+docker compose up --build
+```
+
+- `up` levanta el servicio; `--build` reconstruye la imagen si hubo cambios.
+- La app quedará en `http://localhost:8501`.
+
+Para bajar el servicio: `Ctrl+C` o, en otra terminal, `docker compose down`.
+
+### Rol de `.dockerignore`
+
+Al hacer `docker build`, Docker envía un **contexto** (archivos de la carpeta) al demonio. `.dockerignore` evita incluir `.venv`, `notebooks/`, `data/`, etc. Eso **acelera** el build y **reduce** el riesgo de copiar basura. No afecta su proyecto en el disco: solo el empaquetado.
+
+### Si cambia el modelo o el código
+
+1. Edite y entrene de nuevo en su máquina: `python -m src.entrenar` (y, si aplica, regenere datos).
+2. Vuelva a ejecutar **`docker build`** o **`docker compose up --build`** para que la imagen incorpore los archivos nuevos.
+
+### Preguntas frecuentes (Docker)
+
+**¿El contenedor entrena el modelo?**  
+No en este diseño didáctico. El contenedor **sirve** inferencia con lo que ya está en `artifacts/`. El entrenamiento lo hace en el host (o en otro job de CI/CD en la vida real).
+
+**¿Por qué `requirements-docker.txt` y no `requirements.txt`?**  
+La app en producción no necesita Jupyter. Menos paquetes → build más rápido e imagen más pequeña.
+
+**En Windows me falla el puerto 8501**  
+Cierre otras apps que usen ese puerto o cambie el mapeo, por ejemplo `-p 8502:8501` y abra `http://localhost:8502`.
+
+---
 
 ## Preguntas frecuentes
 
@@ -243,6 +346,9 @@ El notebook sirve para explorar; el script garantiza **reproducibilidad** y es l
 
 **¿Puedo subir mi propio CSV?**  
 Sí, si mantiene **exactamente** las columnas esperadas (`features.json`). De lo contrario, debe adaptar `src/entrenar.py` y la app.
+
+**¿Puedo usar Docker con Streamlit?**  
+Sí. Este repositorio (rama `docker-streamlit`) incluye `Dockerfile` y `docker-compose.yml`; la sección [Empaquetado y ejecución con Docker](#empaquetado-y-ejecución-con-docker) explica el flujo.
 
 **¿Los resultados son financieramente válidos?**  
 No. Es un **dummy** para enseñar flujo técnico y conceptos de despliegue.

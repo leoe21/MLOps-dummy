@@ -1,0 +1,7 @@
+# Dependencias para ejecutar solo la app Streamlit dentro del contenedor.
+# No incluye Jupyter ni ipykernel: la imagen se construye más rápido y pesa menos.
+pandas>=2.0,<3
+numpy>=1.24,<3
+scikit-learn>=1.3,<2
+joblib>=1.3,<2
+streamlit>=1.28,<2
