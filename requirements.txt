@@ -1,6 +1,6 @@
 # Versiones fijas razonables para el laboratorio (Python 3.10+ recomendado).
 pandas>=2.0,<3
-numpy>=1.24,<3
+numpy>=1.24,<2
 scikit-learn>=1.3,<2
 joblib>=1.3,<2
 streamlit>=1.28,<2

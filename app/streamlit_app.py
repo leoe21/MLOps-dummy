@@ -8,9 +8,11 @@ Los comentarios están pensados para estudiantes que ven despliegue por primera 
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
 # Permite importar el paquete `src` cuando ejecutas: streamlit run app/streamlit_app.py
@@ -19,6 +21,11 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from src import prediccion  # noqa: E402
+from monitoring.detectar_drift import detectar_drift  # noqa: E402
+from monitoring.rutas import ruta_ultimo_reporte  # noqa: E402
+from monitoring.simular_drift import simular_csv_con_drift, simular_csv_sin_drift  # noqa: E402
+from src.reentrenar import construir_csv_completo  # noqa: E402
+from src.entrenar import entrenar_desde_csv  # noqa: E402
 
 
 def configurar_pagina() -> None:
@@ -53,34 +60,15 @@ def barra_color_banda(clave: str) -> str:
     return "#c62828"
 
 
-def main() -> None:
-    configurar_pagina()
+def color_estado_drift(estado: str) -> str:
+    if estado == "estable":
+        return "#1a7f37"
+    if estado == "vigilancia":
+        return "#b08900"
+    return "#c62828"
 
-    st.title("🏦 BancoDeTodos — Laboratorio de score de riesgo (demo)")
-    st.markdown(
-        """
-        Esta aplicación **no usa datos reales** ni constituye asesoría financiera.
-        Es un ejercicio académico: usted ingresa valores y el sistema muestra una
-        **probabilidad estimada de incumplimiento** y una **banda de riesgo** definida
-        por umbrales de negocio (archivo `artifacts/umbrales_riesgo.json`).
-        """
-    )
 
-    with st.sidebar:
-        st.header("Mapa del laboratorio MLOps")
-        st.markdown(
-            """
-            1. **Datos sintéticos**: `data/creditos_sinteticos.csv`  
-            2. **Entrenamiento**: `python -m src.entrenar` → guarda en `artifacts/`  
-            3. **Inferencia**: módulo `src/prediccion.py`  
-            4. **Esta app**: solo consume el modelo guardado (como en "producción").
-            """
-        )
-        st.divider()
-        st.caption("Si cambia el modelo, vuelva a ejecutar el entrenamiento y recargue la app.")
-
-    modelo, umbrales = obtener_modelo_y_umbrales()
-
+def vista_score(modelo, umbrales) -> None:
     col_form, col_info = st.columns([1, 1])
 
     with col_form:
@@ -164,18 +152,143 @@ def main() -> None:
             with st.expander("Ver entradas enviadas al modelo"):
                 st.json(resultado["entradas_utilizadas"])
 
-    st.divider()
-    st.subheader("¿Qué aprendemos con esto?")
+
+def vista_monitoreo() -> None:
+    st.subheader("Monitoreo de drift (datos y scores)")
     st.markdown(
         """
-        - **Separación de roles**: el notebook o `src/entrenar.py` producen artefactos;
-          la app solo los **sirve**.
-        - **Contrato de datos**: el orden y nombres de columnas deben coincidir con el entrenamiento
-          (`artifacts/features.json`).
-        - **Decisión de negocio**: las bandas no las inventa el algoritmo; están en un archivo
-          que el área de negocio podría cambiar sin reentrenar (en la práctica se coordina con riesgos).
+        Comparamos un CSV **reciente** (`data/creditos_recientes.csv`) contra el
+        **baseline** guardado al entrenar (`artifacts/monitoring/baseline.json`).
+        Métrica principal: **PSI** (índice de estabilidad poblacional).
         """
     )
+
+    col_a, col_b = st.columns(2)
+    with col_a:
+        if st.button("1. Simular datos con drift", use_container_width=True):
+            ruta = simular_csv_con_drift()
+            st.success(f"Generado: `{ruta.name}` (deuda ↑, ingreso ↓ en parte de filas)")
+    with col_b:
+        if st.button("1b. Simular datos SIN drift (control)", use_container_width=True):
+            ruta = simular_csv_sin_drift()
+            st.success(f"Generado: `{ruta.name}` (muestreo del histórico)")
+
+    if st.button("2. Ejecutar detección de drift", type="primary"):
+        try:
+            reporte = detectar_drift()
+            st.session_state["reporte_drift"] = reporte
+        except Exception as exc:  # noqa: BLE001
+            st.error(str(exc))
+            return
+
+    st.divider()
+    st.markdown("**Cerrar el ciclo:** reentrenar con histórico + batch reciente.")
+    if st.button("3. Reentrenar con dataset completo"):
+        try:
+            ruta_completo, n_hist, n_rec, n_total = construir_csv_completo(RAIZ)
+            entrenar_desde_csv(ruta_completo, raiz=RAIZ, etiqueta_modo="completo")
+            st.cache_resource.clear()
+            st.session_state.pop("reporte_drift", None)
+            st.success(
+                f"Modelo y baseline actualizados ({n_hist} + {n_rec} = {n_total} filas). "
+                "Pulse de nuevo el paso 2 para ver el PSI tras reentrenar."
+            )
+        except Exception as exc:  # noqa: BLE001
+            st.error(str(exc))
+
+    reporte = st.session_state.get("reporte_drift")
+    if reporte is None and ruta_ultimo_reporte().exists():
+        reporte = json.loads(ruta_ultimo_reporte().read_text(encoding="utf-8"))
+
+    if reporte is None:
+        st.info(
+            "Pulse los botones de arriba o ejecute en terminal: "
+            "`python -m monitoring.simular_drift` y luego `python -m monitoring.detectar_drift`"
+        )
+        return
+
+    estado = reporte["estado_global"]
+    color = color_estado_drift(estado)
+    st.markdown(
+        f"<div style='padding:12px;border-radius:8px;border-left:6px solid {color};'>"
+        f"<strong>Estado global: {estado.upper()}</strong><br>{reporte['mensaje']}</div>",
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        f"Archivo evaluado: {reporte['csv_evaluado']} · {reporte['n_filas']} filas · "
+        f"PSI estable &lt; {reporte['umbrales']['psi_estable']}, "
+        f"alerta ≥ {reporte['umbrales']['psi_alerta']}"
+    )
+
+    filas = []
+    for col, info in reporte["variables"].items():
+        filas.append(
+            {
+                "variable": col,
+                "psi": info["psi"],
+                "estado": info["estado"],
+                "media_ref": round(info["media_referencia"], 0),
+                "media_act": round(info["media_actual"], 0),
+            }
+        )
+    sc = reporte["scores_modelo"]
+    filas.append(
+        {
+            "variable": "(scores del modelo)",
+            "psi": sc["psi"],
+            "estado": sc["estado"],
+            "media_ref": round(sc["media_referencia"], 4),
+            "media_act": round(sc["media_actual"], 4),
+        }
+    )
+    st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
+
+    with st.expander("Reporte JSON completo"):
+        st.json(reporte)
+
+
+def main() -> None:
+    configurar_pagina()
+
+    st.title("🏦 BancoDeTodos — Laboratorio de score de riesgo (demo)")
+    st.markdown(
+        """
+        Esta aplicación **no usa datos reales** ni constituye asesoría financiera.
+        Es un ejercicio académico: score de riesgo y **monitoreo de drift**.
+        """
+    )
+
+    with st.sidebar:
+        st.header("Mapa del laboratorio MLOps")
+        st.markdown(
+            """
+            1. **Datos**: `data/creditos_sinteticos.csv`  
+            2. **Entrenar**: `python -m src.entrenar`  
+            3. **Inferencia**: `src/prediccion.py`  
+            4. **Monitoreo**: carpeta `monitoring/`  
+            5. **Esta app**: score + pestaña drift
+            """
+        )
+        st.divider()
+        st.caption("Si cambia el modelo, vuelva a entrenar y recargue la app.")
+
+    modelo, umbrales = obtener_modelo_y_umbrales()
+
+    tab_score, tab_monitor = st.tabs(["Score individual", "Monitoreo drift"])
+
+    with tab_score:
+        vista_score(modelo, umbrales)
+        st.divider()
+        st.markdown(
+            """
+            - **Entrenamiento ≠ despliegue**: la app solo consume artefactos.
+            - **Contrato de datos**: columnas en `artifacts/features.json`.
+            - **Negocio**: bandas en `artifacts/umbrales_riesgo.json`.
+            """
+        )
+
+    with tab_monitor:
+        vista_monitoreo()
 
 
 if __name__ == "__main__":

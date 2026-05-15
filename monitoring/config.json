@@ -1,0 +1,6 @@
+{
+  "n_bins": 10,
+  "psi_estable": 0.1,
+  "psi_alerta": 0.25,
+  "cambio_media_relativo": 0.15
+}

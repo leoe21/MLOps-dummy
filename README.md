@@ -11,6 +11,7 @@ Proyecto **didáctico** para una especialización en analítica: recorre un fluj
 3. **Entrenar de forma reproducible** con un script (`src/entrenar.py`) que guarda **artefactos**.
 4. **Separar entrenamiento de inferencia**: la app solo **carga** el modelo guardado (como en un entorno de producción simplificado).
 5. **Definir reglas de negocio** (bandas de riesgo) aparte del algoritmo (`artifacts/umbrales_riesgo.json`).
+6. **Monitorear drift** de datos y predicciones (`monitoring/`) contra un baseline generado al entrenar.
 
 ## Estructura del repositorio
 
@@ -20,10 +21,12 @@ Proyecto **didáctico** para una especialización en analítica: recorre un fluj
 | `data/diccionario_datos.json` | Descripción de columnas (metadatos). |
 | `notebooks/01_exploracion_y_modelo.ipynb` | Exploración y comparación de modelos en clase. |
 | `src/generar_datos.py` | Vuelve a crear el CSV si quiere regenerar datos. |
-| `src/entrenar.py` | Entrena y escribe artefactos en `artifacts/`. |
+| `src/entrenar.py` | Entrena con el histórico y escribe artefactos en `artifacts/`. |
+| `src/reentrenar.py` | Reentrena con histórico + `creditos_recientes.csv` (cierre del ciclo drift). |
 | `src/prediccion.py` | Funciones para cargar el modelo y predecir. |
-| `app/streamlit_app.py` | Interfaz web **BancoDeTodos**. |
-| `artifacts/` | Modelo entrenado (`modelo_pipeline.joblib`), umbrales y lista de variables. |
+| `app/streamlit_app.py` | Interfaz web **BancoDeTodos** (score + monitoreo). |
+| `monitoring/` | Detección de drift (PSI) — ver `monitoring/README.md`. |
+| `artifacts/` | Modelo, umbrales, features y baseline de monitoreo. |
 
 Los artefactos **vienen incluidos** para que pueda ejecutar la app sin entrenar primero. Si cambia datos o código de entrenamiento, debe **volver a entrenar** para actualizarlos.
 
@@ -87,9 +90,20 @@ Verá en consola métricas básicas (AUC y accuracy) **solo con fines ilustrativ
 streamlit run app/streamlit_app.py
 ```
 
-El navegador abrirá una URL local (por defecto `http://localhost:8501`). Allí puede ingresar valores y ver **probabilidad de incumplimiento** y **banda de riesgo**.
+El navegador abrirá una URL local (por defecto `http://localhost:8501`). Allí puede ingresar valores y ver **probabilidad de incumplimiento** y **banda de riesgo**. Use la pestaña **Monitoreo drift** para simular y evaluar desviaciones de datos.
 
 Para detener el servidor, use `Ctrl+C` en la terminal.
+
+### 6. (Opcional) Monitoreo de drift
+
+Tras entrenar, el baseline queda en `artifacts/monitoring/baseline.json`. Para practicar:
+
+```bash
+python -m monitoring.simular_drift
+python -m monitoring.detectar_drift
+```
+
+Ciclo completo (detectar → `python -m src.reentrenar` → volver a detectar) en `monitoring/README.md`.
 
 ---
 
@@ -184,9 +198,26 @@ python -m src.entrenar
 streamlit run app/streamlit_app.py
 ```
 
-**Qué debe entender:** en producción real habría autenticación, monitoreo, escalado, etc. Aquí solo ilustramos el **último eslabón**: servir predicciones a partir de artefactos versionados.
+**Qué debe entender:** en producción real habría autenticación, monitoreo, escalado, etc. Aquí ilustramos servir predicciones y, en la pestaña de monitoreo, revisar **drift**.
 
-### Paso 7 — Tabla resumen (léala antes del examen o la defensa)
+### Paso 7 — Monitoreo de drift (datos y scores)
+
+**Carpeta:** `monitoring/` (guía en `monitoring/README.md`).
+
+**Qué hace:** al entrenar se guarda un **baseline** (estadísticas + histogramas de cada variable y de las probabilidades del modelo). Un script compara un CSV reciente (`data/creditos_recientes.csv`) y calcula **PSI** por variable.
+
+**Comandos:**
+
+```bash
+python -m monitoring.simular_drift    # crea datos "recientes" con drift artificial
+python -m monitoring.detectar_drift   # genera ultimo_reporte_drift.json
+python -m src.reentrenar              # entrena con histórico + recientes (ciclo completo)
+python -m monitoring.detectar_drift   # el PSI debería bajar tras reentrenar
+```
+
+**Qué debe entender:** el modelo puede seguir cargándose aunque el **mundo** haya cambiado; el monitoreo avisa. Si el cambio es real, **reentrenamos con todos los datos** (`src/reentrenar.py`) y actualizamos el baseline.
+
+### Paso 8 — Tabla resumen (léala antes del examen o la defensa)
 
 | Orden | Archivo o carpeta | Etapa MLOps |
 |------:|-------------------|-------------|
@@ -197,11 +228,13 @@ streamlit run app/streamlit_app.py
 | 4 | `src/entrenar.py` → `artifacts/` | Entrenamiento reproducible |
 | 5 | `src/prediccion.py` | Lógica de inferencia |
 | 6 | `app/streamlit_app.py` | Interfaz / despliegue local |
+| 7 | `monitoring/` + `src/reentrenar.py` | Observabilidad + cierre del ciclo |
 
 ### Actividades que le sugiero probar
 
 1. **Cambiar negocio sin reentrenar:** edite `artifacts/umbrales_riesgo.json`, guarde, recargue la app en el navegador y observe cómo cambia la **banda** con la misma probabilidad del modelo.
 2. **Coherencia notebook → script:** si en el cuaderno el bosque aleatorio le gusta más, intente (como debería) modificar `src/entrenar.py` para guardar ese modelo, vuelva a entrenar y compare en Streamlit.
+3. **Drift:** siga la guía completa en `monitoring/README.md` (simular drift, detectar, Streamlit y debate de reentrenamiento).
 
 ---
 

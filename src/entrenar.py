@@ -1,7 +1,7 @@
 """
 Script de entrenamiento reproducible.
 
-Lee el CSV sintético, entrena un pipeline sencillo (escalado + regresión logística)
+Lee un CSV de créditos, entrena un pipeline sencillo (escalado + regresión logística)
 y guarda artefactos en `artifacts/` para que la app Streamlit pueda cargarlos.
 
 Los estudiantes deben entender: entrenar una vez ≠ desplegar; el despliegue solo
@@ -104,14 +104,25 @@ def guardar_lista_features(carpeta_artifacts: Path) -> None:
     )
 
 
-def main() -> None:
-    """Ejecutar: python -m src.entrenar  (desde la raíz del proyecto)."""
-    raiz = _raiz_proyecto()
-    ruta_csv = raiz / "data" / "creditos_sinteticos.csv"
+def entrenar_desde_csv(
+    ruta_csv: Path,
+    raiz: Path | None = None,
+    etiqueta_modo: str = "inicial",
+) -> Path:
+    """
+    Entrena el pipeline, guarda artefactos y regenera el baseline de monitoreo.
+
+    Args:
+        ruta_csv: archivo con todas las columnas de entrenamiento.
+        raiz: carpeta del proyecto (por defecto se infiere).
+        etiqueta_modo: texto didáctico ("inicial" o "completo") para la consola.
+
+    Returns:
+        Ruta del baseline generado.
+    """
+    raiz = raiz or _raiz_proyecto()
     if not ruta_csv.exists():
-        raise FileNotFoundError(
-            f"No existe {ruta_csv}. Ejecuta antes: python -m src.generar_datos"
-        )
+        raise FileNotFoundError(f"No existe {ruta_csv}")
 
     carpeta_artifacts = raiz / "artifacts"
     carpeta_artifacts.mkdir(parents=True, exist_ok=True)
@@ -124,22 +135,37 @@ def main() -> None:
     modelo = construir_pipeline()
     modelo.fit(X_train, y_train)
 
-    # Probabilidad de la clase positiva (incumplimiento = 1).
     prob_test = modelo.predict_proba(X_test)[:, 1]
     pred_test = (prob_test >= 0.5).astype(int)
 
     auc = roc_auc_score(y_test, prob_test)
     acc = accuracy_score(y_test, pred_test)
-    print(f"Métricas en prueba (solo referencia didáctica): AUC={auc:.3f}, accuracy={acc:.3f}")
+    print(f"[{etiqueta_modo}] Métricas en prueba: AUC={auc:.3f}, accuracy={acc:.3f}")
+    print(f"[{etiqueta_modo}] Filas en CSV de entrenamiento: {len(X)}")
 
-    # Un solo archivo con todo el pipeline entrenado (escalado + modelo).
     ruta_modelo = carpeta_artifacts / "modelo_pipeline.joblib"
     joblib.dump(modelo, ruta_modelo)
     print(f"Modelo guardado en: {ruta_modelo}")
 
     guardar_umbrales(carpeta_artifacts)
     guardar_lista_features(carpeta_artifacts)
-    print(f"Umbrales y lista de features en: {carpeta_artifacts}")
+
+    from monitoring.perfil_referencia import generar_baseline
+
+    ruta_baseline = generar_baseline(raiz=raiz, ruta_csv=ruta_csv)
+    print(f"Baseline de monitoreo guardado en: {ruta_baseline}")
+    return ruta_baseline
+
+
+def main() -> None:
+    """Ejecutar: python -m src.entrenar  (solo histórico sintético)."""
+    raiz = _raiz_proyecto()
+    ruta_csv = raiz / "data" / "creditos_sinteticos.csv"
+    if not ruta_csv.exists():
+        raise FileNotFoundError(
+            f"No existe {ruta_csv}. Ejecuta antes: python -m src.generar_datos"
+        )
+    entrenar_desde_csv(ruta_csv, raiz=raiz, etiqueta_modo="inicial")
 
 
 if __name__ == "__main__":

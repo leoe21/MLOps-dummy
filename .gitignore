@@ -22,3 +22,8 @@ __pycache__/
 # SO
 .DS_Store
 Thumbs.db
+
+# CSV simulado de "producción" (se genera con monitoring.simular_drift)
+data/creditos_recientes.csv
+# Unión histórico + recientes (se genera con src.reentrenar)
+data/creditos_completo.csv

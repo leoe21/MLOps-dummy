@@ -1,0 +1,61 @@
+{
+  "evaluado_en": "2026-05-15T21:34:58.909625+00:00",
+  "csv_evaluado": "data/creditos_recientes.csv",
+  "n_filas": 500,
+  "estado_global": "estable",
+  "umbrales": {
+    "psi_estable": 0.1,
+    "psi_alerta": 0.25,
+    "cambio_media_relativo": 0.15
+  },
+  "variables": {
+    "ingreso_mensual": {
+      "psi": 0.0074,
+      "estado": "estable",
+      "media_referencia": 2705281.139986667,
+      "media_actual": 2665340.73276,
+      "cambio_relativo_media": 0.0148,
+      "alerta_por_media": false
+    },
+    "deuda_total": {
+      "psi": 0.0104,
+      "estado": "estable",
+      "media_referencia": 2101988.51178,
+      "media_actual": 2124554.38694,
+      "cambio_relativo_media": 0.0107,
+      "alerta_por_media": false
+    },
+    "antiguedad_laboral_meses": {
+      "psi": 0.0143,
+      "estado": "estable",
+      "media_referencia": 119.288,
+      "media_actual": 121.482,
+      "cambio_relativo_media": 0.0184,
+      "alerta_por_media": false
+    },
+    "num_creditos_activos": {
+      "psi": 0.0058,
+      "estado": "estable",
+      "media_referencia": 3.470666666666667,
+      "media_actual": 3.482,
+      "cambio_relativo_media": 0.0033,
+      "alerta_por_media": false
+    },
+    "moras_ult_12m": {
+      "psi": 0.0046,
+      "estado": "estable",
+      "media_referencia": 0.789,
+      "media_actual": 0.742,
+      "cambio_relativo_media": 0.0596,
+      "alerta_por_media": false
+    }
+  },
+  "scores_modelo": {
+    "psi": 0.0064,
+    "estado": "estable",
+    "media_referencia": 0.42768793865126264,
+    "media_actual": 0.43261648846193757,
+    "cambio_relativo_media": 0.0115
+  },
+  "mensaje": "Sin señales fuertes de drift. Seguir monitoreando de forma periódica."
+}
